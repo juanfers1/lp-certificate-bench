@@ -66,5 +66,18 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("credit_report", type=Path)
     p.add_argument("--market", choices=("all-hypotheses", "single-side"), default="all-hypotheses")
+    p.add_argument("--compare-full", action="store_true",
+                   help="also solve and certify the unrestricted 10,000-holding LP using HiGHS")
     args = p.parse_args()
-    print(json.dumps(solve_mix(json.loads(args.credit_report.read_text()), args.market), indent=2))
+    result = solve_mix(json.loads(args.credit_report.read_text()), args.market)
+    if args.compare_full:
+        from credit_benchmark import solve
+        unrestricted = solve((7.5, "highs-ds"))
+        full_value = Q(unrestricted["coupon_bp_dollars"], 10_000)
+        gap = full_value - Q(result["annual_coupon_usd_exact"])
+        if gap < 0:
+            raise ArithmeticError("Unrestricted upper bound lies below the feasible blend.")
+        result["full_comparison"] = {"solver": "highs-ds", "free_decisions": unrestricted["variables"],
+                                     "annual_coupon_usd_exact": str(full_value),
+                                     "additional_coupon_usd_exact": str(gap)}
+    print(json.dumps(result, indent=2))

@@ -1,6 +1,7 @@
 """Loan-book benchmark specification and solver-independent integer certificate check."""
 import csv
 from dataclasses import dataclass
+from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
 
@@ -31,14 +32,15 @@ def read_loans():
 
 
 def limits(loans, percent):
-    caps = {s: BUDGET * percent // 100 for s in sorted({loan.state for loan in loans})}
+    state_cap = BUDGET * Fraction(percent) // 100
+    caps = {s: state_cap for s in sorted({loan.state for loan in loans})}
     caps.update({g: BUDGET * p // 100 for g, p in GRADE_PERCENT.items()})
     return caps
 
 
 def check_credit_run(loans, run):
     pct = run["state_cap_percent"]
-    if pct not in STATE_PERCENTS or run["solver"] not in SOLVERS:
+    if pct not in (*STATE_PERCENTS, 7.5) or run["solver"] not in SOLVERS:
         raise ValueError("Unrecognized credit benchmark configuration.")
     caps = limits(loans, pct)
     price = run["cap_prices_bp"]
