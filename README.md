@@ -1,10 +1,24 @@
 # Reproducing strongly polynomial linear programming
 
-The [paper reproduction](reproduction/README.md) tracks executable parts of OpenAI’s November 24, 2026 rational LP construction. It includes an exact interpreter, a pinned Lean exporter, and a runnable witness-recovery equation solver.
+The [paper reproduction](reproduction/README.md) tracks executable parts of OpenAI’s November 24, 2026 rational LP construction. It includes an exact small-instance LP solver, a bounded trace of the recursive price search, and a Lean exporter for the rational RAM construction.
 
 The [application benchmarks](docs/study.md) use HiGHS on public data. The four reported Mac credit-portfolio trials ran dual simplex and interior point. The full OpenAI optimizer has no reported credit-portfolio timing.
 
 Read the [research report](docs/study.md) for the formulation, certificate proof, experimental design, Mac and Linux measurements, limitations, and references.
+
+## Run the paper reproduction
+
+From the repository root, with Python 3.10 or later:
+
+```sh
+python3 -S reproduction/small_lp.py reproduction/small_cap.json
+python3 -S reproduction/recursive_prices.py --inequality 0 0 --queries 3
+(cd reproduction && python3 -S -m unittest -v test_reproduction)
+```
+
+The first command completes optimization with an explicit, specialized price market. The second runs the manuscript’s recursive market with its published probe counts and stops after three real label queries. The [reproduction notes](reproduction/README.md) identify every algorithm substitution and give the exact scope of the Lean build.
+
+The credit application below can also be tested with the small-instance solver. Run `python3 -S credit_mix.py credit-mac.json` from this directory with your verified benchmark report and prepared data. This optimizes one mixing weight between the 5% and 10% portfolios under a 7.5% state limit. It checks the resulting holdings across the entire loan book.
 
 ## Reproduce from a fresh checkout
 

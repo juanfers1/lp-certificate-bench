@@ -1,16 +1,62 @@
-# OpenAI exact rational LP runner
+# Reproducing the November 24 rational LP construction
 
-This project attempts to export the fixed rational RAM program carried by the
-optimization theorem in OpenAI's November 24, 2026 formalization. The runner
-interprets the resulting instructions with exact fractions and independently
-checks every reported LP certificate.
+There are three experiments. The first produces LP certificates. The second exposes the cost of the published recursive price schedule. The third runs bytecode derived from the upstream Lean source.
 
-- [Upstream proof source at the pinned revision](https://github.com/openai/math/tree/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Optimization/LinearProgramming)
-- [Upstream formalization scope](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/docs/380.md)
+| Experiment | Executable evidence | Scope |
+| --- | --- | --- |
+| Exact small LP | Optimal primal and dual, a Farkas multiplier, or a feasible base point and a normalized improving ray | Manuscript’s finite-expert argument specialized to circuit supports, exact static scaling, support recovery and the formalization’s two-call reduction |
+| Recursive price tree | Exact proposal, leaf return and oracle label for each completed query | Published four-slot pool, splits, tie payments, medians and horizons. Current explicit market supports one or two price coordinates |
+| Lean RAM | Complete equation solver and a proved 60-instruction optimizer entry prefix | Full optimizer export is a separate build target |
+
+All source mappings refer to [OpenAI Math at commit 3344da5](https://github.com/openai/math/tree/3344da59991ed94f9ba711217b29c1d760badfa6). These experiments use Python 3.10+ and the standard library. Run the following commands from this directory.
+
+## Exact LP experiment
+
+```sh
+python3 -S small_lp.py small_cap.json
+python3 -S -m unittest -v test_reproduction
+```
+
+The example maximizes $x$ subject to $0\le x\le 1$. It takes two feasibility calls and eleven price searches (293 queries). The returned primal point is 1, the multipliers on the upper and lower bounds are $(1,0)$, and both objectives equal 1. The two witness-recovery calls execute 399,273 instructions of the upstream elimination program in total. The tests also cover infeasibility, unboundedness, fractional input, dependent columns and zero rows. Every completed optimization checks its answer against the original data with exact fractions.
+
+### How the specialization works
+
+1. Build the homogenized slack space $C$ with rows $(-A_{:j},0)$ and $(b,1)$. The final coordinate distinguishes primal feasibility from a Farkas certificate. Apply the two-call reduction from the Lean files `PrimalDual/Matrix.lean` and `PrimalDual/Basic.lean` to turn this into optimization.
+2. Seek a single reciprocal diagonal under which each elementary vector has a magnitude ratio of at most three on its nonzero entries. For every independent set of $r-1$ columns of a rank-$r$ row basis, compute the absolute maximal minors $v_i$ obtained by completing it with each column $i$. Require $v_i D_i \le 3v_j D_j$ for every pair of completions. Multiplicative difference constraints give exact rational factors or detect an inconsistent cycle. Ratios of entries on a row-space circuit come from these exchanges by expansion of a determinant. Complementary minors give the reciprocal condition on the orthogonal side. This test uses the input coefficients and explicitly enumerates minors.
+3. Each nonnegative circuit of the paired space lies wholly on one side. Give every nonempty subset of each side a unit-demand expert before observing any labels. There are $2(2^N-1)$ experts. At a query, multiply the positive diagonal by $4^{-p_i}$ and use its reciprocal on the negative side. Every maximum-surplus entry has magnitude at least one third of the largest scaled entry of its circuit. The preceding bound proves this without knowing the circuit.
+4. Use the manuscript’s positive-slot box test with $H=2^{100N^2}$, $\epsilon=H^{-10}$ and visibility threshold $1/4$. Exact vertex enumeration covers the row space intersected with the box. In a basis normalized on pivot coordinates, the row coefficients equal those coordinates, so the coefficient limit is redundant. Choosing a largest-volume pivot minor also bounds all basis entries by one. The negative block can be zero in a positive-slot test.
+5. Minimize the weighted market exactly. Clipping prices to $[-1,1]$ cannot increase any unit-demand expert’s utility. On each region with a fixed ordering of the coordinates all expert utilities are affine. An optimum therefore occurs at a signed corner of the cube. Subset sums evaluate all corners. Update with learning rate $1/2$, take the worst payoff at ties, and return the coordinatewise median after the least odd $T$ with $(3/2)^T>M^2$ for pool size $M$. This is the paper’s preliminary one-expert argument applied to a smaller pool containing every required circuit hypothesis.
+6. On the indicated side, impose each possible zero coordinate in turn and repeat pricing. Recover the generator of the surviving line, normalize at the homogenizing coordinate, and use the upstream equation ROM for a primal solution. A certificate from the joint system gives a normalized improving ray exactly as in the Lean reduction.
+
+Explicit support, vertex and minor enumeration are exponential. The implementation accepts at most eight homogenized coordinates **per feasibility call**, including the joint system. Static calibration may reject an instance with `Unsupported`. An unsupported instance and a RAM step timeout are distinct from a proof of infeasibility. The manuscript’s general online minor compression, restart protocol and strongly polynomial cost guarantee remain outside this specialization.
+
+### Loan-portfolio experiment
+
+From the repository root run `python3 -S credit_mix.py credit-mac.json` after the existing credit benchmark. It verifies the two HiGHS endpoint portfolios, then optimizes their blend using the small price solver. The feasible holdings are $h(w)=(1-w)h_5+w h_{10}$, $0\le w\le 1$. Coupon is affine in $w$. The starting relaxation contains all blends. A violated state cap supplies a valid bound for the next price solve. When its certified optimum passes all original constraints, it is optimal on this segment. Loan bounds, grade caps, state caps, total principal and coupon are checked in dollars or exact fractions.
+
+On the pinned 10,000-loan OpenIntro input the 7.5% cap admitted $w=1/2$ and two states reached it. Annual gross coupon was exactly $3,124,593,091/800$ dollars ($3,905,741.36375). Across two relaxations, the price solver issued 586 queries and the upstream recovery ROM executed 798,546 instructions. HiGHS generated the endpoints. The price solver chose the blend, a single degree of freedom. Optimizing all 10,000 holdings independently at 7.5% is a different feasible set. The data fields describe issued loans and the limits are illustrative. [OpenIntro data](https://www.openintro.org/data/index.php?data=loans_full_schema)
+
+## Published recursive price search
+
+```sh
+python3 -S recursive_prices.py --inequality 0 0 --queries 3
+```
+
+The command queries the slack space for $0x\le0$. Both signed coordinates participate in each query. Only the positive block is tested, as in the paper. The first three proposals and leaf returns were $(0,0)$, with labels $(-,+)$. For $N=2,R=1$, the original pool has 1,762,560 ordered experts, depth seven, 588,801 root probes and 524,289 probes at every other internal node. There are 12,229,058,279,939,939,736,995,253,331,221,424,962,561 scheduled leaf returns. The trace answers its last query and suspends at the following one. Use the reported query count to compare runs. A bounded trace does not establish a root price or LP answer.
+
+The implementation combines identical menus with their exact multiplicities and enumerates intersections of option tie lines to obtain the lexicographically first minimum. The child’s wealth is measured in units of its investment, then converted back in the parent update. All comparisons, shares and payoffs are exact. This explicit implementation targets small $R$, and replaces the paper’s implicit expert-cell counts and ellipsoid market optimization. A label query is a box test. Calling every node an ellipsoid solve would conflate two operations. [Manuscript price search](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Strongly-polynomial-linear-programming-November-24-2026/build/prices.tex)
+
+## Verified optimizer entry
+
+```sh
+sh build.sh prefix
+```
+
+`DumpOptimizerPrefix.lean` proves by definitional equality that every `RAM.Call.withFirstCall` instantiation starts with the same 60 opcodes. It exports exactly the first six header assignments. The supplied prefix was generated with Lean 4.34.1 and matches the checked artifact byte for byte. With one row and one variable it executes 168 RAM steps, including the internal loops. The test appends a synthetic halt solely to observe the boundary and excludes that halt from the count. The next header assignment depends on the feasibility program and its clock. [Optimizer composition](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Optimization/LinearProgramming/PrimalDual/FrameOptimizationCompose.lean)
 
 ## Run the verified equation solver
 
-The archive includes `openai_elimination.jsonl`, exported from the upstream
+The repository includes `openai_elimination.jsonl`, exported from the upstream
 `Elimination.uniformSolveProgram` at the pinned revision. This is the
 1,078-instruction equation-solving subroutine used during witness recovery.
 Run it with Python 3.10 or later.
@@ -59,7 +105,7 @@ and reports the program counter on timeout.
 
 ### Runtime of the published search
 
-The published price-search campaign schedules `(N + bit_length(R) + 1)^300`
+The Lean formalization’s anchored campaign schedules `(N + bit_length(R) + 1)^300`
 rounds, where `N` is its dimension and `R` is its positive range parameter.
 The controller returns its majority decision when the remaining count reaches
 zero. Even `N=R=1` gives approximately `1.37e143` rounds. The step cap makes a

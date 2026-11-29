@@ -13,6 +13,7 @@ IMPORT = re.compile(r"^(?:(?:public|private|meta) )?import (?:all )?([\w.]+)", r
 ROOT = LP_ROOT.replace("/", ".")
 TARGETS = {
     "smoke": ROOT + ".RAM.Basic",
+    "prefix": ROOT + ".RAM.FrameFirstCall",
     "elimination": ROOT + ".Elimination.UniformSolve",
     "optimizer": ROOT + ".Optimization",
 }

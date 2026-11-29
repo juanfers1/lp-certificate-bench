@@ -5,9 +5,10 @@ mode=${1:-optimizer}
 work=${LP_BUILD_DIR:-"$kit/.build"}
 case "$mode" in
     smoke) target=OAI.Optimization.LinearProgramming.RAM.Basic ;;
+    prefix) target=OAI.Optimization.LinearProgramming.RAM.FrameFirstCall ;;
     elimination) target=OAI.Optimization.LinearProgramming.Elimination.UniformSolve ;;
     optimizer) target=OAI.Optimization.LinearProgramming.Optimization ;;
-    *) echo 'Usage: sh build.sh [smoke|elimination|optimizer]' >&2; exit 2 ;;
+    *) echo 'Usage: sh build.sh [smoke|prefix|elimination|optimizer]' >&2; exit 2 ;;
 esac
 
 python3 "$kit/prepare.py" "$work" --mode "$mode"
@@ -38,6 +39,11 @@ tag, data, index, steps = execute(read_program(Path(sys.argv[1])), [], [], 50)
 assert (tag, data[6], index[6], steps) == (42, -3, 3, 18)
 print("Python matched upstream Lean on all 18 instruction kinds.")
 PY
+        ;;
+    prefix)
+        export OPENAI_LP_ROM="$work/optimizer_prefix.jsonl"
+        lake env lean --root="$kit" "$kit/DumpOptimizerPrefix.lean"
+        cmp "$kit/optimizer_prefix.jsonl" "$OPENAI_LP_ROM"
         ;;
     elimination)
         export OPENAI_LP_ROM="$work/elimination.jsonl"
