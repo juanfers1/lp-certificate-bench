@@ -1,6 +1,8 @@
-# LP certificate benchmark
+# Reproducing strongly polynomial linear programming
 
-Benchmark LP solvers on public application data and independently verify their answers.
+The [paper reproduction](reproduction/README.md) tracks executable parts of OpenAI’s November 24, 2026 rational LP construction. It includes an exact interpreter, a pinned Lean exporter, and a runnable witness-recovery equation solver.
+
+The [application benchmarks](docs/study.md) use HiGHS on public data. The four reported Mac credit-portfolio trials ran dual simplex and interior point. The full OpenAI optimizer has no reported credit-portfolio timing.
 
 Read the [research report](docs/study.md) for the formulation, certificate proof, experimental design, Mac and Linux measurements, limitations, and references.
 
