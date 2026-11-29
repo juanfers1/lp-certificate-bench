@@ -9,10 +9,12 @@ import sys
 from credit_model import BUDGET, GRADE_PERCENT, read_loans, verify_credit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "reproduction"))
-from small_lp import optimize_small
+from paper_market import PaperMarket
+from small_lp import optimize_small, side_prices
 
 
-def solve_mix(report):
+def solve_mix(report, market="all-hypotheses"):
+    policy = PaperMarket() if market == "all-hypotheses" else side_prices
     verify_credit(report)
     loans = read_loans()
     ds = {r["state_cap_percent"]: r for r in report["runs"] if r["solver"] == "highs-ds"}
@@ -27,7 +29,8 @@ def solve_mix(report):
     high = Q(1)
     trials = []
     while True:
-        trial = optimize_small({"A": [[1], [-1]], "b": [str(high), 0], "c": [orientation]})
+        trial = optimize_small({"A": [[1], [-1]], "b": [str(high), 0], "c": [orientation]},
+                               price_solver=policy)
         if trial["status"] != "optimal":
             raise ArithmeticError("Unexpected interval optimization status.")
         w, = trial["point"]
@@ -54,7 +57,7 @@ def solve_mix(report):
             any(v > Q(BUDGET * GRADE_PERCENT[g], 100) for g, v in grades.items()) or
             earned != ds[5]["coupon_bp_dollars"] + w * slope):
         raise ArithmeticError("Portfolio verification failed.")
-    return {"universe_loans": len(loans), "free_decisions": 1, "state_cap_percent": "7.5",
+    return {"price_market": market, "universe_loans": len(loans), "free_decisions": 1, "state_cap_percent": "7.5",
             "weight_10_percent_portfolio": str(w), "annual_coupon_usd_exact": str(earned / 10000),
             "binding_states": sum(v == cap for v in states.values()), "relaxations": trials}
 
@@ -62,5 +65,6 @@ def solve_mix(report):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("credit_report", type=Path)
+    p.add_argument("--market", choices=("all-hypotheses", "single-side"), default="all-hypotheses")
     args = p.parse_args()
-    print(json.dumps(solve_mix(json.loads(args.credit_report.read_text())), indent=2))
+    print(json.dumps(solve_mix(json.loads(args.credit_report.read_text()), args.market), indent=2))

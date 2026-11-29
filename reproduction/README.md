@@ -4,13 +4,23 @@ There are three experiments. The first produces LP certificates. The second expo
 
 | Experiment | Executable evidence | Scope |
 | --- | --- | --- |
-| Exact small LP | Optimal primal and dual, a Farkas multiplier, or a feasible base point and a normalized improving ray | Manuscript’s finite-expert argument specialized to circuit supports, exact static scaling, support recovery and the formalization’s two-call reduction |
+| Exact small LP | Optimal primal and dual, a Farkas multiplier, or a feasible base point and a normalized improving ray | All-hypothesis and single-side finite markets, exact reciprocal scaling, support recovery and the formalization’s two-call reduction |
 | Recursive price tree | Exact proposal, leaf return and oracle label for each completed query | Published four-slot pool, splits, tie payments, medians and horizons. Current explicit market supports one or two price coordinates |
 | Lean RAM | Complete equation solver and a proved 60-instruction optimizer entry prefix | Full optimizer export is a separate build target |
 
 All source mappings refer to [OpenAI Math at commit 3344da5](https://github.com/openai/math/tree/3344da59991ed94f9ba711217b29c1d760badfa6). These experiments use Python 3.10+ and the standard library. Run the following commands from this directory.
 
-## Exact LP experiment
+## All-hypothesis LP experiment
+
+Run `python3 -S paper_market.py small_cap.json` for the manuscript’s preliminary market. This returns the optimum, the dual multipliers and the exact price-query count. The bounded interval example took 1,017 queries across eleven searches and 399,273 upstream elimination instructions. The same entry point runs the recursive market inside LP recovery with `--market recursive --queries 3` on `infeasible_one_row.json`. At the budget it exits with status 2 and reports the number of answered queries.
+
+For each of the $2N$ signed slots, include every integer demand in $[-R,R]$ and the option to omit the slot. Excluding the empty hypothesis gives $(2R+2)^{2N}-1$ experts. Histories that agree up to a permutation and sign reversal of coordinates give identical wealth after that relabeling. Convexity allows averaging an optimal proposal over these symmetries. For a shared price and feedback, the maximum bid on each signed group determines the utility and the worst tie payoff. For a group of size $k$, the number of assignments with maximum digit $j$ is $(j+1)^k-j^k$, with absence at digit zero. The code preserves those multiplicities, splits groups when new observations distinguish them, and replays the history after each split. It minimizes the full weighted objective on half-integral prices using cumulative wealth sums. Clipping prices to $[-R,R]$ cannot increase any utility. The manuscript’s signed tie equations guarantee an optimum on this grid. The test suite independently enumerates all 255 hypotheses and all 25 grid points at every one of 29 rounds of a two-coordinate run.
+
+This path uses an explicit calibration for rational data. Adjacent maximal minors bound the component ratios of every circuit on either side, by complementary minors for the orthogonal side. With $K=9/4$, a circuit entry of magnitude $u_i$ has the implicit demand $1+\lfloor\log_K(u_i/u_{\min})\rfloor$. At a maximum-surplus slot, scaling by $K^{-h p_i}$ makes its magnitude at least $1/K$ times the maximum. Half-integral prices give exact rational scales. The routine enumerates minors to bound $R$ and uses the manuscript’s box test and support recovery. The range here depends on the coefficients. The general online compression and the strong-polynomial operation bound do not carry over.
+
+Run all checks with `python3 -S -m unittest discover -v`.
+
+## Single-side LP experiment
 
 ```sh
 python3 -S small_lp.py small_cap.json
@@ -34,7 +44,7 @@ Explicit support, vertex and minor enumeration are exponential. The implementati
 
 From the repository root run `python3 -S credit_mix.py credit-mac.json` after the existing credit benchmark. It verifies the two HiGHS endpoint portfolios, then optimizes their blend using the small price solver. The feasible holdings are $h(w)=(1-w)h_5+w h_{10}$, $0\le w\le 1$. Coupon is affine in $w$. The starting relaxation contains all blends. A violated state cap supplies a valid bound for the next price solve. When its certified optimum passes all original constraints, it is optimal on this segment. Loan bounds, grade caps, state caps, total principal and coupon are checked in dollars or exact fractions.
 
-On the pinned 10,000-loan OpenIntro input the 7.5% cap admitted $w=1/2$ and two states reached it. Annual gross coupon was exactly $3,124,593,091/800$ dollars ($3,905,741.36375). Across two relaxations, the price solver issued 586 queries and the upstream recovery ROM executed 798,546 instructions. HiGHS generated the endpoints. The price solver chose the blend, a single degree of freedom. Optimizing all 10,000 holdings independently at 7.5% is a different feasible set. The data fields describe issued loans and the limits are illustrative. [OpenIntro data](https://www.openintro.org/data/index.php?data=loans_full_schema)
+On the pinned 10,000-loan OpenIntro input the 7.5% cap admitted $w=1/2$ and two states reached it. Annual gross coupon was exactly $3,124,593,091/800$ dollars ($3,905,741.36375). Across two relaxations, the default all-hypothesis market issued 2,034 queries (586 with `--market single-side`) and the upstream recovery ROM executed 798,546 instructions. HiGHS generated the endpoints. The price solver chose the blend, a single degree of freedom. Optimizing all 10,000 holdings independently at 7.5% is a different feasible set. The data fields describe issued loans and the limits are illustrative. [OpenIntro data](https://www.openintro.org/data/index.php?data=loans_full_schema)
 
 ## Published recursive price search
 

@@ -70,6 +70,10 @@ We compare native HiGHS, HiGHS with explicit dyadic row normalization, and two f
 
 Entries count exact certificates out of 12 trials per cell. The design crosses two models, two variants and three seeds starting at 20261128. At spread zero, repeats reuse identical matrices. Across all 192 trials, 110 yielded certificates. Two exploratory runs changed the anchor to powers +8 and −12 at spreads 0 and 12 using the first seed. Each recovered 19 certificates in 32 trials. At spread 12, the positive power exposed a feasible forestry witness and the negative power exposed a certificate for its infeasible variant. We selected these anchors after inspecting the default results. Two source models and three deterministic permutations support a case study, with limited evidence for generalization. [Default report](../results/default.json) · [Positive anchor](../results/anchor-plus-8.json) · [Negative anchor](../results/anchor-minus-12.json)
 
+## Portfolio blending under an intermediate limit
+
+A separate reproduction experiment fixes the two verified dual-simplex endpoint portfolios and solves for their blend under a 7.5% state cap. The full portfolio has 10,000 holdings and the blend has one free decision. The preliminary all-hypothesis market returns weight $1/2$ on each endpoint, for exact annual coupon $3,124,593,091/800$ dollars. Two states bind. Two successive exact LP relaxations used 2,034 price queries and 798,546 upstream witness-recovery instructions. The final portfolio passes every position, budget and exposure check. This proves optimality on the specified segment. The original Mac timing table measures HiGHS. [Algorithm, calibration and reproduction commands](../reproduction/README.md)
+
 ## 5. Reproduction and references
 
 The [repository README](../README.md) gives the commands to reproduce each experiment and check the archived certificates offline. Exact objective agreement permits different optimal holdings, bases and run times.

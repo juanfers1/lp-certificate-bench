@@ -58,7 +58,7 @@ def restrict(basis, zeros):
 
 class Box:
     """Vertices of the paper's positive-slot box for an exactly scaled row space."""
-    def __init__(self, basis, n):
+    def __init__(self, basis, n, *, direct=False):
         self.n = n
         self.rank = r = len(basis)
         self.charts = []
@@ -70,6 +70,19 @@ class Box:
                 for omit in range(r):
                     volumes[cols[:omit] + cols[omit+1:]].append((cols[omit], abs(determinant)))
                 self.charts.append((cols, tuple(zip(*(row[r:] for row in reduced)))))
+        self.direct = direct
+        self.radius = 1
+        self.cache = {}
+        if direct:
+            # Adjacent maximal minor ratios bound component ratios of circuits
+            # on both sides, by complementary minors for the orthogonal side.
+            ratio = max((max(v for _, v in group) / min(v for _, v in group)
+                         for group in volumes.values()), default=Q(1))
+            power = Q(9, 4)
+            while power <= ratio:
+                self.radius += 1
+                power *= Q(9, 4)
+            return
         # Exchanging one column describes ratios on elementary vectors of the
         # row space and, by complementary minors, its orthogonal complement.
         # Find D_i such that v_i D_i <= 3 v_j D_j on every exchange.
@@ -91,7 +104,6 @@ class Box:
         if any(scales[i] > k * scales[j] for (i, j), k in bounds.items()):
             raise Unsupported("A single reciprocal diagonal cannot meet the circuit ratio bound.")
         self.base_scales = scales
-        self.cache = {}
 
     def labels(self, positive):
         if positive not in self.cache:
@@ -107,8 +119,11 @@ class Box:
             return (1 << n) - 1
         # Common rescaling of the positive block has no effect on its space.
         # A price of +1 multiplies by 1/4, a price of -1 by 4.
-        scales = [s * (1 << (max(twice_prices) - p))
-                  for s, p in zip(self.base_scales, twice_prices, strict=True)]
+        if self.direct:
+            scales = [Q(3, 2) ** (-p) for p in twice_prices]
+        else:
+            scales = [s * (1 << (max(twice_prices) - p))
+                      for s, p in zip(self.base_scales, twice_prices, strict=True)]
         unit = 1 << (1000 * n * n)  # measure y in units of epsilon
         upper = 2 * unit
         visible = 0
@@ -189,7 +204,7 @@ def recovery_program():
     return read_program(Path(__file__).with_name("openai_elimination.jsonl"))
 
 
-def feasibility(A, b, stats, max_steps):
+def feasibility(A, b, stats, max_steps, price_solver):
     m, d = len(b), len(A[0])
     n = m + 1
     if n > 8:
@@ -197,13 +212,13 @@ def feasibility(A, b, stats, max_steps):
     stats.feasibility_calls += 1
     generators = [[-v for v in column] + [0] for column in zip(*A)] + [list(b) + [1]]
     primal, _, _ = reduce_rows(generators, n)
-    positive = side_prices(primal, n, stats)[-1] == 1
+    positive = price_solver(primal, n, stats)[-1] == 1
     side = primal if positive else kernel(primal, n)
     zeros = []
     line = side
     for j in range(m):
         trial = restrict(side, zeros + [j])
-        if side_prices(trial, n, stats)[-1] == 1:
+        if price_solver(trial, n, stats)[-1] == 1:
             zeros.append(j)
             line = trial
     if len(line) != 1 or not line[0][-1]:
@@ -226,14 +241,14 @@ def feasibility(A, b, stats, max_steps):
     return True, list(result["point"])
 
 
-def optimize_small(instance, max_steps=10_000_000):
+def optimize_small(instance, max_steps=10_000_000, *, price_solver=side_prices):
     A = [list(map(rational, row)) for row in instance["A"]]
     b, c = list(map(rational, instance["b"])), tuple(map(rational, instance["c"]))
     m, d = len(b), len(c)
     if min(m, d) == 0 or len(A) != m or any(len(row) != d for row in A):
         raise ValueError("Expected nonempty compatible A, b, c.")
     stats = Counts()
-    feasible, base = feasibility(A, b, stats, max_steps)
+    feasible, base = feasibility(A, b, stats, max_steps, price_solver)
     if not feasible:
         tag, tape = 0, base
     else:
@@ -243,7 +258,7 @@ def optimize_small(instance, max_steps=10_000_000):
             joint += [[0] * d + [sign * v for v in col] for col in zip(*A)]
         joint.append([-v for v in c] + b)
         rhs = b + [0] * m + list(c) + [-v for v in c] + [0]
-        finite, z = feasibility(joint, rhs, stats, max_steps)
+        finite, z = feasibility(joint, rhs, stats, max_steps, price_solver)
         if finite:
             tag, tape = 1, z + [dot(c, z[:d])]
         else:
@@ -254,7 +269,8 @@ def optimize_small(instance, max_steps=10_000_000):
                 raise ArithmeticError("Joint Farkas certificate has invalid ray denominator.")
             tag, tape = 2, base + [v / gain for v in f]
     result = verified_result(A, b, c, tag, dict(enumerate(tape)))
-    return {"method": "explicit-single-side-market", **result, **asdict(stats)}
+    method = getattr(price_solver, "method", "explicit-single-side-market")
+    return {"method": method, **result, **asdict(stats)}
 
 
 if __name__ == "__main__":
