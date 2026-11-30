@@ -1,0 +1,12 @@
+sector,tramo,cupo_mm,coupon_bp,pd_bp,lgd_bp
+Construcción,A,14000,1550,200,4000
+Construcción,B,12000,1560,400,5000
+Construcción,C,11000,1620,600,5000
+Construcción,D,8000,1560,750,6000
+Servicios públicos,A,20000,1470,100,3500
+Manufactura,A,18000,1470,200,4500
+Comercio,A,16000,1445,300,4000
+Agroindustria,A,10000,1450,350,4400
+Tecnología,A,12000,1430,300,4000
+Logística,A,14000,1400,250,4000
+Salud,A,19000,1350,200,4000
