@@ -20,6 +20,8 @@ The first command completes optimization with the manuscript’s preliminary one
 
 To run OpenAI’s own Lean price controller, use `sh reproduction/build.sh campaign 24 +` from the repository root with Git, Python and Lean’s Elan toolchain manager on your path. Repeat with `24 -` to see where the oracle reply changes the next price. The [verified one-coordinate traces](reproduction/README.md#upstream-lean-price-controller) give the expected results.
 
+To test constraint-derived replies, run `sh reproduction/build.sh campaign-oracle`. The Lean controller queries a geometric oracle for two scalar LPs. A separate Python check verifies every reply against the four original inequalities. [Inputs, reduction and expected traces](reproduction/README.md#constraint-derived-controller-replies)
+
 The credit application below can also be tested with the small-instance solver. Run `python3 -S credit_mix.py credit-mac.json` from this directory with your verified benchmark report and prepared data. This optimizes one mixing weight between the 5% and 10% portfolios under a 7.5% state limit. It checks the resulting holdings across the entire loan book.
 
 ## Reproduce from a fresh checkout

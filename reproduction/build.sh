@@ -5,11 +5,11 @@ mode=${1:-optimizer}
 work=${LP_BUILD_DIR:-"$kit/.build"}
 case "$mode" in
     smoke) target=OAI.Optimization.LinearProgramming.RAM.Basic ;;
-    campaign) target=OAI.Optimization.LinearProgramming.PriceGame.ControlCampaignDriver ;;
+    campaign|campaign-oracle) target=OAI.Optimization.LinearProgramming.PriceGame.ControlCampaignDriver ;;
     prefix) target=OAI.Optimization.LinearProgramming.RAM.FrameFirstCall ;;
     elimination) target=OAI.Optimization.LinearProgramming.Elimination.UniformSolve ;;
     optimizer) target=OAI.Optimization.LinearProgramming.Optimization ;;
-    *) echo 'Usage: sh build.sh [smoke|prefix|elimination|optimizer|campaign [steps +|-]]' >&2; exit 2 ;;
+    *) echo 'Usage: sh build.sh [smoke|prefix|elimination|optimizer|campaign-oracle|campaign [steps +|-]]' >&2; exit 2 ;;
 esac
 
 python3 "$kit/prepare.py" "$work" --mode "$mode"
@@ -22,8 +22,14 @@ if [ -d .lake/packages/HexBareiss ] && [ -f "$patch" ] &&
     git -C .lake/packages/HexBareiss apply "$patch"
 fi
 xargs lake exe cache get < "$work/mathlib-modules.txt"
-if [ "$mode" = campaign ]; then
+if [ "$mode" = campaign ] || [ "$mode" = campaign-oracle ]; then
     lake build "+$target" +OAI.Optimization.LinearProgramming.PriceGame.CampaignRounds
+    export LEAN_PATH="$work"
+    lake env lean --root="$kit" -o "$work/CampaignTraceCore.olean" "$kit/CampaignTraceCore.lean"
+    if [ "$mode" = campaign-oracle ]; then
+        lake build +OAI.Optimization.LinearProgramming.Geometry.Oracle
+        exec python3 "$kit/check_constraint_trace.py" lake env lean --root="$kit" --run "$kit/TraceConstraintOracle.lean"
+    fi
     shift
     exec lake env lean --root="$kit" --run "$kit/TraceCampaign.lean" "$@"
 fi

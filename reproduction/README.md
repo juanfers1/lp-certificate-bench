@@ -6,7 +6,7 @@ The experiments below distinguish end-to-end small LP certificates, two ways of 
 | --- | --- | --- |
 | Exact small LP | Optimal primal and dual, a Farkas multiplier, or a feasible base point and a normalized improving ray | All-hypothesis and single-side finite markets, exact reciprocal scaling, support recovery and the formalization’s two-call reduction |
 | Recursive price tree | Exact proposal, leaf return and oracle label for each completed query | Published four-slot pool, splits, tie payments, medians and horizons. Current explicit market supports one or two price coordinates |
-| Upstream Lean price controller | Four oracle calls in 24 control transitions for each of two reply sequences | One coordinate, published clocks, bounded observation |
+| Upstream Lean price controller | Four oracle calls in 24 control transitions per LP, with independent checks | One coordinate after exact elimination, published clocks, bounded observation |
 | Lean RAM | Complete equation solver and a proved 60-instruction optimizer entry prefix | Full optimizer export is a separate build target |
 
 All source mappings refer to [OpenAI Math at commit 3344da5](https://github.com/openai/math/tree/3344da59991ed94f9ba711217b29c1d760badfa6). The Python reproductions use Python 3.10+ and the standard library. The upstream build targets also require Git and Elan. Run the following commands from this directory.
@@ -90,7 +90,30 @@ Each run starts the published campaign with one price coordinate, demand bound o
 
 Both observed runs ended at the budget with four replies and `campaign_complete=false`. The first price is identical because the controller has yet to receive a reply. The second price shows the upstream code taking a different path after that reply. Neither run produced a root decision or an LP certificate.
 
-At dimension one, every tuple entry indexes the same unique vertex. The harness represents that tuple as a constant function to avoid repeated evaluation. Lean 4.34.1 checked `initialCursor_eq`, which proves the entire starting cursor equals the upstream initialization. The harness imports the transition function itself. [Runnable harness](TraceCampaign.lean) · [Pinned upstream controller](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Optimization/LinearProgramming/PriceGame/ControlCampaignDriver.lean)
+At dimension one, every tuple entry indexes the same unique vertex. The harness represents that tuple as a constant function to avoid repeated evaluation. Lean 4.34.1 checked `initialCursor_eq`, which proves the entire starting cursor equals the upstream initialization. The harness imports the transition function itself. [Shared cursor and driver loop](CampaignTraceCore.lean) · [Fixed-reply CLI](TraceCampaign.lean) · [Pinned upstream controller](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Optimization/LinearProgramming/PriceGame/ControlCampaignDriver.lean)
+
+### Constraint-derived controller replies
+
+From the repository root, run the following command with Elan, Git and Python 3.10+ available.
+
+```sh
+sh reproduction/build.sh campaign-oracle
+```
+
+This experiment uses scalar feasibility LPs with a zero objective. Both require $2x=3$. The second equation is $4x=6$ in the feasible case and $4x=5$ in the infeasible case. Each equation is supplied as two opposite inequalities. In the first case $x=3/2$ satisfies all four rows. In the second case, adding twice the inequality $-2x\le-3$ to $4x\le5$ yields $0\le-1$.
+
+**Reduction.** For $ax=b$, $cx=d$ and $a\ne0$, homogenize with an anchor $t$. Eliminating $x$ from $ax=bt$ and $cx=dt$ leaves $(ad-bc)t=0$. Its projection onto $t$ is the full line or the zero subspace. A price $p$ multiplies the anchor by $2^{-p}$. The designated coordinate must lie in the geometric label box $[1/4,1]$. A positive scale preserves both subspaces, so each input's label is invariant under price changes. The reduction is specific to this family of equality pairs.
+
+**Lean execution.** On each request from the upstream `Control.Driver.step`, the callback computes the determinant predicate from the input coefficients and returns that bit to select the controller's successor. The Lean theorem `constraintLabel_spec` equates the executable predicate with existence of a witness in the priced box for every real price. The only possible orthogonal projectors are zero and identity. The theorem `scalar_label` checks that the upstream `Geometry.projectorLabel` gives the corresponding bit: its Frank–Wolfe iterate stays at the initial corner at every iteration. This lets the callback evaluate the exact label directly. The campaign retains its original probe and round counts.
+
+**Independent verification.** The Python checker intersects the four original scalar inequalities using exact fractions. For each observed price it chooses a positive rational anchor and squares the priced coordinate to check the box bounds exactly, including at half-integral prices. It checks a witness against every homogenized row in the positive case. In the negative case the lower bound exceeds the upper bound, excluding a witness for every positive anchor. It checks query indices, transition numbers, and the terminal budget marker.
+
+| Original equations | Step 6 | Step 11 | Step 16 | Step 21 |
+| --- | --- | --- | --- | --- |
+| $2x=3$, $4x=6$ | −3/2, true | +3/2, true | +3/2, true | +3/2, true |
+| $2x=3$, $4x=5$ | −3/2, false | −3/2, false | −3/2, false | −3/2, false |
+
+Each trace stops after 24 controller transitions. The status of the original LP follows independently from its rows. The experiment exercises the controller–oracle interface, with a one-coordinate reduction and a closed-form geometric label. The general LP preprocessing, multi-coordinate geometric labels and a completed campaign decision remain untested here. [Lean oracle and proofs](TraceConstraintOracle.lean) · [Independent checker](check_constraint_trace.py) · [Pinned geometric oracle](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Optimization/LinearProgramming/Geometry/Oracle.lean)
 
 ## Verified optimizer entry
 
