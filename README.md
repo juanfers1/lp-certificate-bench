@@ -18,6 +18,8 @@ python3 -S reproduction/recursive_prices.py --inequality 0 0 --queries 3
 
 The first command completes optimization with the manuscript’s preliminary one-expert-per-hypothesis market. The second runs the manuscript’s recursive market with its published probe counts and stops after three real label queries. The [reproduction notes](reproduction/README.md) identify every algorithm substitution and give the exact scope of the Lean build.
 
+To run OpenAI’s own Lean price controller, use `sh reproduction/build.sh campaign 24 +` from the repository root with Git, Python and Lean’s Elan toolchain manager on your path. Repeat with `24 -` to see where the oracle reply changes the next price. The [verified one-coordinate traces](reproduction/README.md#upstream-lean-price-controller) give the expected results.
+
 The credit application below can also be tested with the small-instance solver. Run `python3 -S credit_mix.py credit-mac.json` from this directory with your verified benchmark report and prepared data. This optimizes one mixing weight between the 5% and 10% portfolios under a 7.5% state limit. It checks the resulting holdings across the entire loan book.
 
 ## Reproduce from a fresh checkout

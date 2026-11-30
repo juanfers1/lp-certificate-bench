@@ -1,14 +1,15 @@
 # Reproducing the November 24 rational LP construction
 
-There are three experiments. The first produces LP certificates. The second exposes the cost of the published recursive price schedule. The third runs bytecode derived from the upstream Lean source.
+The experiments below distinguish end-to-end small LP certificates, two ways of observing the price search, and execution of upstream rational RAM code.
 
 | Experiment | Executable evidence | Scope |
 | --- | --- | --- |
 | Exact small LP | Optimal primal and dual, a Farkas multiplier, or a feasible base point and a normalized improving ray | All-hypothesis and single-side finite markets, exact reciprocal scaling, support recovery and the formalization’s two-call reduction |
 | Recursive price tree | Exact proposal, leaf return and oracle label for each completed query | Published four-slot pool, splits, tie payments, medians and horizons. Current explicit market supports one or two price coordinates |
+| Upstream Lean price controller | Four oracle calls in 24 control transitions for each of two reply sequences | One coordinate, published clocks, bounded observation |
 | Lean RAM | Complete equation solver and a proved 60-instruction optimizer entry prefix | Full optimizer export is a separate build target |
 
-All source mappings refer to [OpenAI Math at commit 3344da5](https://github.com/openai/math/tree/3344da59991ed94f9ba711217b29c1d760badfa6). These experiments use Python 3.10+ and the standard library. Run the following commands from this directory.
+All source mappings refer to [OpenAI Math at commit 3344da5](https://github.com/openai/math/tree/3344da59991ed94f9ba711217b29c1d760badfa6). The Python reproductions use Python 3.10+ and the standard library. The upstream build targets also require Git and Elan. Run the following commands from this directory.
 
 ## All-hypothesis LP experiment
 
@@ -55,6 +56,26 @@ python3 -S recursive_prices.py --inequality 0 0 --queries 3
 The command queries the slack space for $0x\le0$. Both signed coordinates participate in each query. Only the positive block is tested, as in the paper. The first three proposals and leaf returns were $(0,0)$, with labels $(-,+)$. For $N=2,R=1$, the original pool has 1,762,560 ordered experts, depth seven, 588,801 root probes and 524,289 probes at every other internal node. There are 12,229,058,279,939,939,736,995,253,331,221,424,962,561 scheduled leaf returns. The trace answers its last query and suspends at the following one. Use the reported query count to compare runs. A bounded trace does not establish a root price or LP answer.
 
 The implementation combines identical menus with their exact multiplicities and enumerates intersections of option tie lines to obtain the lexicographically first minimum. The child’s wealth is measured in units of its investment, then converted back in the parent update. All comparisons, shares and payoffs are exact. This explicit implementation targets small $R$, and replaces the paper’s implicit expert-cell counts and ellipsoid market optimization. A label query is a box test. Calling every node an ellipsoid solve would conflate two operations. [Manuscript price search](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Strongly-polynomial-linear-programming-November-24-2026/build/prices.tex)
+
+## Upstream Lean price controller
+
+From the repository root, run the following commands. On a Mac, install Elan with `brew install elan` if `lake` is missing. The first build fetches the pinned toolchain and dependencies.
+
+```sh
+sh reproduction/build.sh campaign 24 +
+sh reproduction/build.sh campaign 24 -
+```
+
+Each run starts the published campaign with one price coordinate, demand bound one and anchor zero. The harness calls the upstream `Control.Driver.step` and supplies a fixed Boolean reply whenever the controller requests one. The reply emulates an external oracle for this experiment. The step budget counts calls to the controller and leaves every internal round and probe count at its published value.
+
+| External reply on every query | Price at step 6 | Step 11 | Step 16 | Step 21 |
+| --- | ---: | ---: | ---: | ---: |
+| Positive | −3/2 | +3/2 | +3/2 | +3/2 |
+| Negative | −3/2 | −3/2 | −3/2 | −3/2 |
+
+Both observed runs ended at the budget with four replies and `campaign_complete=false`. The first price is identical because the controller has yet to receive a reply. The second price shows the upstream code taking a different path after that reply. Neither run produced a root decision or an LP certificate.
+
+At dimension one, every tuple entry indexes the same unique vertex. The harness represents that tuple as a constant function to avoid repeated evaluation. Lean 4.34.1 checked `initialCursor_eq`, which proves the entire starting cursor equals the upstream initialization. The harness imports the transition function itself. [Runnable harness](TraceCampaign.lean) · [Pinned upstream controller](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Optimization/LinearProgramming/PriceGame/ControlCampaignDriver.lean)
 
 ## Verified optimizer entry
 

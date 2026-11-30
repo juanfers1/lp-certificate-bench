@@ -13,6 +13,7 @@ IMPORT = re.compile(r"^(?:(?:public|private|meta) )?import (?:all )?([\w.]+)", r
 ROOT = LP_ROOT.replace("/", ".")
 TARGETS = {
     "smoke": ROOT + ".RAM.Basic",
+    "campaign": ROOT + ".PriceGame.ControlCampaignDriver",
     "prefix": ROOT + ".RAM.FrameFirstCall",
     "elimination": ROOT + ".Elimination.UniformSolve",
     "optimizer": ROOT + ".Optimization",
@@ -49,6 +50,8 @@ def prepare(work, mode):
             target.write_bytes(content)
 
     pending = [TARGETS[mode]]
+    if mode == "campaign":
+        pending.append(ROOT + ".PriceGame.CampaignRounds")
     seen, mathlib, external = set(), set(), set()
     while pending:
         module = pending.pop()
