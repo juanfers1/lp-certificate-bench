@@ -21,6 +21,21 @@ This path uses an explicit calibration for rational data. Adjacent maximal minor
 
 Run all checks with `python3 -S -m unittest discover -v`.
 
+### Independent scalar accuracy check
+
+Run `python3 -S reproduction/check_scalar_accuracy.py` from the repository root. A separate reference calculation intersects the scalar inequalities, detects empty or unbounded intervals, and reads the optimal value from the appropriate endpoint. All calculations use rational arithmetic. Each market run has a 2,000-query budget and a 50,000-entry limit on its explicit market tables.
+
+| Input family | Runs | Exact agreement on original formulation | Recovered by an exact change of units |
+| --- | ---: | ---: | ---: |
+| One row, all triples of coefficients from −1, 0, 1 | 27 | 27 | 0 |
+| Lower bound, upper bound and objective from −1, 0, 1 | 27 | 27 | 0 |
+| Five representations of the upper bound x ≤ 1 | 5 | 3 | 2 |
+| Upper bound one millionth below, at, or above the lower bound 1/3 | 3 | 2 | 1 |
+
+The original runs returned 36 certified optima, 13 infeasibility certificates and 10 improving rays. The other three exceeded the entry limit. The three equivalent reruns completed under the same budgets. The script maps their primal solutions and dual multipliers back to the original units and verifies feasibility and equality of objectives there. The 62 runs are designed test cases, including repeated representations of the same LP.
+
+With objective max x, the constraints x ≤ 1, 2x ≤ 2 and 10x ≤ 10 required 556, 580 and 798 price queries respectively. At scale 1,000, the preliminary market requested 2,085,136 menu cells. At scale 1,000,000, it requested 26,873,856. Dividing the rows by their positive common factor restored the 556-query run in both cases. For the thin feasible interval the known fixture units give x = 1/3 + t/1,000,000. The recovered objective is exactly 1,000,003/3,000,000. These measurements describe the preliminary solver with explicit calibration. The upstream Lean controller has a separate bounded trace below.
+
 ## Single-side LP experiment
 
 ```sh
